@@ -1,0 +1,6 @@
+{
+  "name": "Sentinel AI: Fraud Detection System",
+  "description": "An AI-powered real-time credit card fraud detection and risk scoring dashboard using Gemini for pattern analysis and transaction forensics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

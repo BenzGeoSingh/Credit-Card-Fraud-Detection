@@ -1,0 +1,71 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Helper for Transaction validation
+    function isValidTransaction(data) {
+      return data.amount is number && 
+             data.merchant is string && data.merchant.size() <= 200 &&
+             data.riskScore is number && data.riskScore >= 0 && data.riskScore <= 100 &&
+             data.status in ['Approved', 'Pending', 'Flagged', 'Blocked'] &&
+             data.userId is string && data.userId == request.auth.uid;
+    }
+
+    // Transactions Security
+    match /transactions/{txId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      
+      allow create: if isSignedIn() && 
+                      isValidId(txId) && 
+                      isValidTransaction(request.resource.data) &&
+                      request.resource.data.timestamp == request.time;
+      
+      allow update: if isSignedIn() && 
+                      resource.data.userId == request.auth.uid &&
+                      isValidTransaction(request.resource.data) &&
+                      request.resource.data.userId == resource.data.userId &&
+                      request.resource.data.updatedAt == request.time && (
+                        // Action: Update Status
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                        // Action: AI Analysis
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['analysis', 'updatedAt']) ||
+                        // Action: Both
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'analysis', 'updatedAt'])
+                      );
+
+      allow delete: if false; 
+    }
+
+    // User Profiles Security
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId);
+      
+      allow create: if isSignedIn() && (request.auth.uid == userId) && 
+                     request.resource.data.userId == request.auth.uid &&
+                     request.resource.data.role == 'analyst';
+
+      allow update: if isSignedIn() && (request.auth.uid == userId) && 
+                     request.resource.data.userId == request.auth.uid &&
+                     (request.resource.data.diff(resource.data).affectedKeys().hasAny(['email', 'role', 'lastLogin'])) &&
+                     !(request.resource.data.role == 'admin');
+    }
+  }
+}

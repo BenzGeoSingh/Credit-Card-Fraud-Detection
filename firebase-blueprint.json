@@ -1,0 +1,52 @@
+{
+  "entities": {
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A financial transaction record being monitored for fraud.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "merchant": { "type": "string" },
+        "category": { "type": "string" },
+        "location": {
+          "type": "object",
+          "properties": {
+            "city": { "type": "string" },
+            "country": { "type": "string" }
+          }
+        },
+        "cardType": { "type": "string" },
+        "lastFour": { "type": "string" },
+        "riskScore": { "type": "number" },
+        "riskLevel": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "status": { "type": "string", "enum": ["Approved", "Pending", "Flagged", "Blocked"] },
+        "analysis": { "type": "string" },
+        "userId": { "type": "string" }
+      },
+      "required": ["timestamp", "amount", "merchant", "riskScore", "status", "userId"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Public profile of an analyst.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["analyst", "admin"] }
+      }
+    }
+  },
+  "firestore": {
+    "transactions": {
+      "schema": "Transaction",
+      "description": "Collection of all transactions."
+    },
+    "users": {
+        "schema": "UserProfile",
+        "description": "Core analyst profiles."
+    }
+  }
+}
