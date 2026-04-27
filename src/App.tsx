@@ -89,8 +89,6 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
 }
 
 export default function App() {
-  const [user, setUser] = useState<User | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -103,37 +101,10 @@ export default function App() {
     volume24h: 0
   });
 
-  // Auth Listener
-  useEffect(() => {
-    return onAuthStateChanged(auth, async (u) => {
-      setUser(u);
-      setAuthLoading(false);
-      if (u) {
-        try {
-          const { setDoc, doc } = await import("firebase/firestore");
-          await setDoc(doc(db, "users", u.uid), {
-            email: u.email,
-            userId: u.uid,
-            role: "analyst",
-            lastLogin: serverTimestamp()
-          }, { merge: true });
-        } catch (e) {
-          console.error("Profile Sync Error:", e);
-        }
-      }
-    });
-  }, []);
-
   // Real-time Firestore Listener
   useEffect(() => {
-    if (!user) {
-      setTransactions([]);
-      return;
-    }
-
     const q = query(
       collection(db, "transactions"),
-      where("userId", "==", user.uid),
       orderBy("timestamp", "desc"),
       limit(50)
     );
@@ -160,7 +131,7 @@ export default function App() {
 
       const reversedTxs = [...txs].reverse();
       setRiskData(reversedTxs.slice(-20).map(t => ({
-        time: new Date(t.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: t.timestamp ? new Date(t.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "--:--",
         risk: t.riskScore
       })));
 
@@ -176,12 +147,10 @@ export default function App() {
     });
 
     return () => unsubscribe();
-  }, [user]);
+  }, []);
 
   // Simulation of incoming transactions
   useEffect(() => {
-    if (!user) return;
-
     const interval = setInterval(async () => {
       const merchant = MERCHANTS[Math.floor(Math.random() * MERCHANTS.length)];
       const location = LOCATIONS[Math.floor(Math.random() * LOCATIONS.length)];
@@ -209,8 +178,7 @@ export default function App() {
           lastFour: Math.floor(1000 + Math.random() * 9000).toString(),
           riskScore,
           riskLevel,
-          status: TransactionStatus.PENDING,
-          userId: user.uid
+          status: TransactionStatus.PENDING
         });
       } catch (e) {
         handleFirestoreError(e, OperationType.CREATE, "transactions");
@@ -218,7 +186,7 @@ export default function App() {
     }, 20000); 
 
     return () => clearInterval(interval);
-  }, [user]);
+  }, []);
 
   const [batchInsights, setBatchInsights] = useState<string | null>(null);
   const [isGeneratingBatch, setIsGeneratingBatch] = useState(false);
@@ -280,16 +248,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen text-[#E4E3E0] font-sans selection:bg-rose-500/30">
-      {authLoading && (
-        <div className="fixed inset-0 z-[100] bg-[#0A0A0C] flex flex-col items-center justify-center gap-6">
-          <div className="relative">
-            <Activity size={64} className="text-rose-600 animate-spin opacity-20" />
-            <Activity size={64} className="text-rose-500 animate-pulse absolute inset-0" />
-          </div>
-          <p className="text-xs font-mono text-white uppercase tracking-[0.5em] font-black animate-pulse">Initializing Sentinel Neural Core</p>
-        </div>
-      )}
-
       {/* Top Navigation */}
       <nav className="border-b border-white/5 bg-[#0C0C0E]/60 backdrop-blur-xl sticky top-0 z-50 px-8 py-5 flex items-center justify-between">
         <div className="flex items-center gap-5">
@@ -311,33 +269,14 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-8">
-          {user ? (
-            <>
-              <button 
-                onClick={handleBatchInsights}
-                disabled={isGeneratingBatch}
-                className="flex items-center gap-2.5 px-5 py-2.5 bg-white/5 border border-white/10 rounded-2xl text-[10px] font-mono font-bold text-slate-300 hover:text-white transition-all hover:bg-white/10 hover:border-rose-500/30 disabled:opacity-50"
-              >
-                {isGeneratingBatch ? <Activity size={14} className="animate-spin text-rose-500" /> : <BrainCircuit size={16} className="text-rose-500" />}
-                SYSTEM ANALYTICS
-              </button>
-              <div className="flex flex-col items-end">
-                 <p className="text-[10px] font-mono text-slate-500 font-bold uppercase tracking-widest">{user.email?.split('@')[0]}</p>
-                 <button onClick={logout} className="text-[9px] font-mono text-rose-500 hover:text-rose-400 font-black uppercase tracking-widest transition-colors">Terminate Session</button>
-              </div>
-              <div className="w-10 h-10 rounded-full border-2 border-white/5 p-0.5 overflow-hidden ring-2 ring-emerald-500/10">
-                 <img src={`https://api.dicebear.com/7.x/identicon/svg?seed=${user.uid}`} alt="avatar" className="w-full h-full rounded-full" />
-              </div>
-            </>
-          ) : (
-            <button 
-              onClick={loginWithGoogle}
-              className="flex items-center gap-2.5 px-8 py-3 bg-white hover:bg-rose-500 text-black hover:text-white rounded-2xl text-xs font-black uppercase tracking-widest transition-all hover:scale-105 active:scale-95 shadow-xl shadow-white/5"
-            >
-              <LogIn size={18} />
-              Analyst Authentication
-            </button>
-          )}
+          <button 
+            onClick={handleBatchInsights}
+            disabled={isGeneratingBatch}
+            className="flex items-center gap-2.5 px-5 py-2.5 bg-white/5 border border-white/10 rounded-2xl text-[10px] font-mono font-bold text-slate-300 hover:text-white transition-all hover:bg-white/10 hover:border-rose-500/30 disabled:opacity-50"
+          >
+            {isGeneratingBatch ? <Activity size={14} className="animate-spin text-rose-500" /> : <BrainCircuit size={16} className="text-rose-500" />}
+            SYSTEM ANALYTICS
+          </button>
         </div>
       </nav>
 
@@ -377,33 +316,7 @@ export default function App() {
       </AnimatePresence>
 
       <main className="max-w-[1600px] mx-auto p-10 grid grid-cols-12 gap-10">
-        {!user ? (
-          <section className="col-span-12 flex flex-col items-center justify-center min-h-[65vh] gap-10 text-center relative group">
-             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-96 bg-rose-500/5 blur-[120px] rounded-full pointer-events-none"></div>
-             <motion.div 
-               initial={{ scale: 0.8, opacity: 0 }}
-               animate={{ scale: 1, opacity: 1 }}
-               className="w-32 h-32 bg-rose-600 rounded-[40px] flex items-center justify-center border-4 border-white/10 relative shadow-2xl shadow-rose-900/40"
-             >
-                <ShieldAlert size={64} className="text-white" />
-                <div className="absolute -inset-4 border border-rose-600/20 rounded-[50px] animate-pulse"></div>
-             </motion.div>
-             <div className="space-y-6 relative z-10">
-               <h2 className="text-6xl font-black text-white tracking-tighter uppercase">Clearance <span className="text-rose-600">Denied</span></h2>
-               <p className="text-slate-400 max-w-lg mx-auto text-lg font-medium leading-relaxed opacity-70">
-                 The Sentinel AI dashboard is a restricted environment. Please verify your forensic analyst credentials to initialize the fraud detection interface.
-               </p>
-             </div>
-             <button 
-              onClick={loginWithGoogle}
-              className="px-12 py-5 bg-white hover:bg-rose-600 text-black hover:text-white rounded-3xl text-sm font-black uppercase tracking-[.3em] shadow-2xl transition-all hover:scale-105 active:scale-95 group relative z-10"
-            >
-              Start Authorization Flow
-            </button>
-          </section>
-        ) : (
-          <>
-            <section className="col-span-12 lg:col-span-8 flex flex-col gap-10">
+        <section className="col-span-12 lg:col-span-8 flex flex-col gap-10">
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-8">
                 {[
                   { label: "Throughput", value: stats.totalProcessed.toLocaleString(), icon: BarChart3, color: "rose", trend: "+12.5%" },
@@ -707,8 +620,6 @@ export default function App() {
                  )}
               </div>
             </section>
-          </>
-        )}
       </main>
 
       {/* Footer Connectivity Bar */}

@@ -28,44 +28,14 @@ service cloud.firestore {
              data.userId is string && data.userId == request.auth.uid;
     }
 
-    // Transactions Security
+    // Transactions Security (Prototype Mode)
     match /transactions/{txId} {
-      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
-      
-      allow create: if isSignedIn() && 
-                      isValidId(txId) && 
-                      isValidTransaction(request.resource.data) &&
-                      request.resource.data.timestamp == request.time;
-      
-      allow update: if isSignedIn() && 
-                      resource.data.userId == request.auth.uid &&
-                      isValidTransaction(request.resource.data) &&
-                      request.resource.data.userId == resource.data.userId &&
-                      request.resource.data.updatedAt == request.time && (
-                        // Action: Update Status
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) ||
-                        // Action: AI Analysis
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['analysis', 'updatedAt']) ||
-                        // Action: Both
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'analysis', 'updatedAt'])
-                      );
-
-      allow delete: if false; 
+      allow read, write: if true;
     }
 
     // User Profiles Security
     match /users/{userId} {
-      allow read: if isSignedIn() && (request.auth.uid == userId);
-      
-      allow create: if isSignedIn() && (request.auth.uid == userId) && 
-                     request.resource.data.userId == request.auth.uid &&
-                     request.resource.data.role == 'analyst';
-
-      allow update: if isSignedIn() && (request.auth.uid == userId) && 
-                     request.resource.data.userId == request.auth.uid &&
-                     (request.resource.data.diff(resource.data).affectedKeys().hasAny(['email', 'role', 'lastLogin'])) &&
-                     !(request.resource.data.role == 'admin');
+      allow read, write: if false;
     }
   }
 }
